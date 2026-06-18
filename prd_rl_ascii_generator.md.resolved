@@ -1,0 +1,66 @@
+# Product Requirements Document: RL-ASCII
+**RL-Driven Autonomous Text-to-ASCII Generator**
+
+## 1. Project Vision
+Create a self-teaching AI agent that generates highly detailed, structurally sound ASCII art from natural language prompts. Instead of heavily relying on a massive pre-existing dataset of human-made ASCII art, the model will learn spatial arrangement and character shading autonomously through Reinforcement Learning (RL), using a vision-language model (CLIP) as an automated evaluator.
+
+## 2. Problem Statement
+Standard Large Language Models (LLMs) struggle heavily with ASCII generation because standard text tokenizers destroy spatial awareness and heavily compress whitespace. Furthermore, compiling a multi-million image dataset of perfectly labeled ASCII art is practically impossible. We need a system that circumvents tokenization blindness and bypasses dataset constraints entirely.
+
+## 3. Product Features & Core Concept
+- **Dataset-Free Training**: The model teaches itself what a "car" or "dog" looks like in ASCII via trial and error.
+- **Zero-Shot Generalization**: Because it learns underlying visual mapping rather than memorizing text strings, it can draw entirely novel concepts that don't exist in traditional ASCII libraries.
+- **Adjustable Density**: The user can prompt for minimalist styles (using only slashes) or highly dense shading blocks.
+
+## 4. Technical Stack
+- **Deep Learning Framework**: `PyTorch`
+- **Reinforcement Learning**: `Stable Baselines3` or HuggingFace `TRL` (using PPO - Proximal Policy Optimization).
+- **Automated Judge (Reward Function)**: `OpenAI CLIP` (via HuggingFace Transformers).
+- **Environment Engine**: `Gymnasium` (Custom environment managing the canvas).
+- **Rendering**: `Pillow` / `NumPy` (For converting the text grid into pixels dynamically).
+
+## 5. System Architecture
+The system operates as a continuous RL training loop consisting of three main components:
+
+### A. The Action Environment (The Canvas)
+- **State**: An `N x M` matrix (representing the character grid). 
+- **Action Space**: The agent can choose a coordinate [(X, Y)](file:///home/ilyaskhan/Projects/ASCII/client/src/App.tsx#14-104) and a character from a restricted vocabulary (e.g., `#`, `@`, `/`, ` `, etc.).
+- **Timesteps**: The agent places a set amount of characters per turn. An "episode" concludes when the agent calls a `[DONE]` token.
+
+### B. The Reward Function (The CLIP Judge)
+- Once the episode terminates, the `N x M` text grid is rendered into a standard black-and-white 2D image array using Pillow with a monospace font.
+- The rendered image and the user's initial text prompt are both fed into the pre-trained **CLIP model**.
+- CLIP calculates the Cosine Similarity Score between the image and the text.
+- **Reward Output**: The agent receives this similarity curve as heavily scaled mathematical reward (e.g., +1.0 for high similarity, -0.1 for unstructured noise).
+
+### C. The Policy Network (The Generator)
+- A Transformer-based policy network evaluates the text prompt.
+- It is updated mathematically via PPO to shift probabilities toward actions/placements that resulted in higher CLIP scores.
+
+## 6. Implementation Milestones
+
+### Phase 1: Environment & Engine Setup
+- Build the Custom `Gymnasium` environment.
+- Code the observation space (grid matrix tracking) and action space (coord + character vocab).
+- Construct the Python renderer that rapidly converts the `NxM` text grid into a `PIL.Image` buffer.
+
+### Phase 2: Reward Mechanism Pipeline
+- Integrate the HuggingFace CLIP pipeline.
+- Write a benchmarking script: Feed it a blank canvas versus a manually drawn ASCII bear, ensuring CLIP outputs a predictably higher similarity score for the drawn bear against the text prompt "bear".
+
+### Phase 3: The Proof of Concept (Single-Prompt Overfitting)
+- Initialize the generic PPO agent.
+- Hardcode the environment prompt to exactly *one* thing (e.g., "A basic circle").
+- Run the agent for 10,000 episodes on this single prompt.
+- **Success Criteria**: Validate that the agent successfully learns how to plot characters in a circular layout purely to appease the reward function.
+
+### Phase 4: Generalized Training
+- Hook up a random prompt database (e.g., feeding random nouns from a dictionary).
+- Train the model using distributed compute (GPUs).
+- **Success Criteria**: The model can take a completely unseen prompt and draw it in logical architectural space.
+
+## 7. Known Risks & Constraints
+- **Reward Hacking**: RL agents are notorious for cheating. The agent might find an exploit in CLIP where a random, incomprehensible pattern of `$` symbols somehow triggers a false-positive "dog" score mathematically. 
+  - *Mitigation*: Introduce negative rewards for chaotic high-density noise or penalize using too many blocks.
+- **Compute Heavy**: Executing CLIP on thousands of rendered frames per second requires significant GPU power.
+  - *Mitigation*: Start with small grid sizes (e.g., 20x20) and a tiny vocabulary (e.g., only `#` and ` `) before scaling up.
